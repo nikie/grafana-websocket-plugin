@@ -30,7 +30,7 @@ var (
 )
 
 // NewWebSocketDataSource creates a new datasource instance.
-func NewWebSocketDataSource(ds backend.DataSourceInstanceSettings) (instancemgmt.Instance, error) {
+func NewWebSocketDataSource(_ context.Context, ds backend.DataSourceInstanceSettings) (instancemgmt.Instance, error) {
 	customSettings, err := NewCustomSettings(ds.JSONData, ds.DecryptedSecureJSONData)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read CustomSettings from the Query Request: %s", err.Error())

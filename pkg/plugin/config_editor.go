@@ -1,8 +1,10 @@
 package plugin
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -15,10 +17,63 @@ type customSettings struct {
 	queryParameters         settings
 }
 
+// jsonDataToSettingsMap decodes datasource JSONData into string values. Grafana may add
+// non-string fields (booleans, numbers, nested objects); unmarshaling directly into
+// map[string]string fails on those versions with:
+// "cannot unmarshal ... into Go value of type string"
+func jsonDataToSettingsMap(jsonData json.RawMessage) (settings, error) {
+	jsonData = bytes.TrimSpace(jsonData)
+	if len(jsonData) == 0 || string(jsonData) == "null" {
+		return make(settings), nil
+	}
+
+	var asMap map[string]interface{}
+	if err := json.Unmarshal(jsonData, &asMap); err != nil {
+		return nil, fmt.Errorf("error parsing jsonData: %w", err)
+	}
+
+	out := make(settings, len(asMap))
+	for k, v := range asMap {
+		out[k] = jsonValueToString(v)
+	}
+	return out, nil
+}
+
+func jsonValueToString(v interface{}) string {
+	if v == nil {
+		return ""
+	}
+	switch t := v.(type) {
+	case string:
+		return t
+	case bool:
+		return strconv.FormatBool(t)
+	case float64:
+		if t == float64(int64(t)) {
+			return strconv.FormatInt(int64(t), 10)
+		}
+		return strconv.FormatFloat(t, 'f', -1, 64)
+	case []interface{}:
+		b, err := json.Marshal(t)
+		if err != nil {
+			return fmt.Sprint(t)
+		}
+		return string(b)
+	case map[string]interface{}:
+		b, err := json.Marshal(t)
+		if err != nil {
+			return fmt.Sprint(t)
+		}
+		return string(b)
+	default:
+		return fmt.Sprint(t)
+	}
+}
+
 func NewCustomSettings(jsonData json.RawMessage, decryptedSecureJSONData settings) (*customSettings, error) {
-	var jsonMap settings
-	if err := json.Unmarshal(jsonData, &jsonMap); err != nil {
-		return nil, fmt.Errorf("error converting json.RawMessage to map[string]string")
+	jsonMap, err := jsonDataToSettingsMap(jsonData)
+	if err != nil {
+		return nil, err
 	}
 
 	customSettings := &customSettings{
